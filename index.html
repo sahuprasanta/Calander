@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>My Calendar</title>
+<meta name="claude:search" content="A simple monthly calendar. Move between months, tap a date and write a note for it, such as an exam or study plan. Dates with notes or Indian holidays and festivals show a dot.">
+<style>
+:root{color-scheme:light;--bg:#f2f7f6;--card:#fff;--ink:#12302c;--main:#0f766e;--on:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0e1a19;--card:#182927;--ink:#e6f7f4;--main:#4fd1c0;--on:#0e1a19}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0e1a19;--card:#182927;--ink:#e6f7f4;--main:#4fd1c0;--on:#0e1a19}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,sans-serif}
+main{max-width:440px;margin:auto;padding:16px}
+header{display:flex;justify-content:space-between;align-items:center}
+h1{font-size:1.3rem;margin:0}
+button{font:inherit;border:2px solid transparent;border-radius:10px;background:var(--card);color:var(--ink);padding:10px 0;cursor:pointer}
+header button{width:44px}
+#grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:12px 0;text-align:center}
+#grid .today{background:var(--main);color:var(--on);font-weight:700}
+#grid .sel{border-color:var(--main)}
+.note::after{content:"•";display:block;line-height:.3}
+textarea{width:100%;box-sizing:border-box;min-height:90px;font:inherit;border-radius:10px;border:2px solid var(--main);background:var(--card);color:var(--ink);padding:10px}
+</style>
+<style>
+:root{--bg:#f6f3ff;--card:#fff;--ink:#251b4d;--main:#6d3fe0;--on:#fff;--dot:#d6336c}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141026;--card:#221b3d;--ink:#f1edff;--main:#a98bff;--on:#141026;--dot:#ff7aa8}}
+:root[data-theme="dark"]{--bg:#141026;--card:#221b3d;--ink:#f1edff;--main:#a98bff;--on:#141026;--dot:#ff7aa8}
+header{background:linear-gradient(120deg,#5b2fd0,#c0286e);color:#fff;border-radius:20px;padding:16px 12px}
+header button{background:rgba(255,255,255,.2);color:#fff;font-size:1.5rem;padding:6px 0}
+#grid{background:var(--card);border-radius:20px;padding:10px;box-shadow:0 8px 24px rgba(60,30,130,.15)}
+#grid b{color:var(--main);font-size:.8rem;padding:6px 0}
+#grid button{border-radius:50%;aspect-ratio:1;padding:0}
+#grid .note::after{color:var(--dot);font-size:1.4rem}
+#grid .today{background:linear-gradient(135deg,#6d3fe0,#c0286e);color:#fff}
+#list p{background:var(--card);border-left:5px solid var(--dot);border-radius:12px;padding:12px;margin:8px 0;box-shadow:0 3px 10px rgba(60,30,130,.1)}
+#events{color:var(--dot)}
+h2{color:var(--main)}
+</style>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#5b2fd0">
+<link rel="apple-touch-icon" href="icon-192.png">
+</head>
+<body>
+<main>
+<header><button id="prev" aria-label="Previous month">‹</button><h1 id="title"></h1><button id="next" aria-label="Next month">›</button></header>
+<div id="grid"></div>
+<p id="events" style="font-weight:700"></p>
+<label for="text" id="day"></label>
+<textarea id="text" placeholder="Write a note, like an exam or study plan"></textarea>
+<h2 style="font-size:1.1rem">This month’s events</h2>
+<div id="list"></div>
+</main>
+<script>
+const $=i=>document.getElementById(i);
+let notes={};
+try{notes=JSON.parse(localStorage.getItem('calendarNotes'))||{}}catch(e){}
+const today=new Date();
+let view=new Date(today.getFullYear(),today.getMonth(),1),sel=new Date(today.getFullYear(),today.getMonth(),today.getDate());
+const key=d=>d.toDateString();
+// month-day: events with the same date every year
+// one line per month, written as day:event;day:event
+const FIXED={};
+[
+'1:New Year’s Day;4:World Braille Day;9:Pravasi Bharatiya Divas (NRI Day);10:World Hindi Day;12:National Youth Day (Swami Vivekananda Jayanti);14:Makar Sankranti / Pongal;15:Indian Army Day;23:Netaji Subhas Chandra Bose Jayanti (Parakram Diwas);24:International Day of Education / National Girl Child Day;25:National Voters’ Day / National Tourism Day;26:Republic Day / International Customs Day;30:Martyrs’ Day (Shaheed Diwas)',
+'2:World Wetlands Day;4:World Cancer Day;10:National Deworming Day;11:International Day of Women and Girls in Science;13:World Radio Day / National Women’s Day (Sarojini Naidu Jayanti);14:Valentine’s Day;20:World Day of Social Justice;21:International Mother Language Day;24:Central Excise Day;28:National Science Day',
+'1:Zero Discrimination Day;3:World Wildlife Day / World Hearing Day;4:National Safety Day;8:International Women’s Day;14:Pi Day;15:World Consumer Rights Day;20:International Day of Happiness / World Sparrow Day;21:World Forestry Day / World Poetry Day;22:World Water Day;23:World Meteorological Day;24:World Tuberculosis (TB) Day;27:World Theatre Day',
+'1:Odisha Day (Utkala Dibasa) / April Fools’ Day;2:World Autism Awareness Day;5:National Maritime Day;7:World Health Day;10:World Homeopathy Day;14:Dr. B.R. Ambedkar Jayanti;18:World Heritage Day;21:National Civil Services Day;22:Earth Day;23:World Book and Copyright Day;24:National Panchayati Raj Day;25:World Malaria Day;26:World Intellectual Property Day',
+'1:International Workers’ Day (May Day);3:World Press Freedom Day;7:World Athletics Day;8:World Red Cross Day / Rabindranath Tagore Jayanti;11:National Technology Day;12:International Nurses Day;15:International Day of Families;17:World Telecommunication Day;21:Anti-Terrorism Day;22:International Day for Biological Diversity;31:World No Tobacco Day',
+'1:World Milk Day;3:World Bicycle Day;5:World Environment Day;7:World Food Safety Day;8:World Oceans Day;12:World Day Against Child Labour;14:World Blood Donor Day;20:World Refugee Day;21:International Yoga Day / World Music Day / Summer Solstice;23:International Olympic Day;29:National Statistics Day',
+'1:National Doctors’ Day / Chartered Accountants’ Day;4:Independence Day (USA);7:World Chocolate Day;11:World Population Day;15:World Youth Skills Day;18:Nelson Mandela International Day;20:International Chess Day;26:Kargil Vijay Diwas;28:World Nature Conservation Day / World Hepatitis Day;29:International Tiger Day',
+'6:Hiroshima Day;7:National Handloom Day / National Javelin Day;8:Quit India Movement Day;9:Nagasaki Day / International Day of the World’s Indigenous Peoples;12:International Youth Day / World Elephant Day;15:Independence Day (India);19:World Photography Day / World Humanitarian Day;20:Sadbhavana Diwas;26:Women’s Equality Day;29:National Sports Day (Major Dhyan Chand Jayanti)',
+'2:World Coconut Day;5:Teachers’ Day (India) / International Day of Charity;8:International Literacy Day;14:Hindi Diwas;15:Engineers’ Day (India) / International Day of Democracy;16:World Ozone Day;21:International Day of Peace / World Alzheimer’s Day;27:World Tourism Day;29:World Heart Day',
+'1:International Day of Older Persons;2:Gandhi Jayanti / International Day of Non-Violence / Lal Bahadur Shastri Jayanti;4:World Animal Welfare Day;5:World Teachers’ Day;8:Indian Air Force Day;9:World Post Day;10:World Mental Health Day;11:International Day of the Girl Child;15:World Students’ Day (Dr. A.P.J. Abdul Kalam Jayanti);16:World Food Day;24:United Nations Day;31:National Unity Day (Rashtriya Ekta Diwas) / Halloween',
+'5:World Tsunami Awareness Day;7:National Cancer Awareness Day;9:National Legal Services Day;11:National Education Day;14:Children’s Day (India) / World Diabetes Day;16:National Press Day;19:International Men’s Day / World Toilet Day;21:World Television Day;26:Constitution Day (Samvidhan Diwas) / National Milk Day',
+'1:World AIDS Day;2:National Pollution Control Day / World Computer Literacy Day;3:International Day of Persons with Disabilities;4:Indian Navy Day;5:World Soil Day;7:Armed Forces Flag Day;10:Human Rights Day;11:International Mountain Day;14:National Energy Conservation Day;16:Vijay Diwas;22:National Mathematics Day (Srinivasa Ramanujan Jayanti) / Winter Solstice;23:Kisan Diwas (National Farmers’ Day);24:National Consumer Rights Day;25:Christmas Day / Good Governance Day;31:New Year’s Eve'
+].forEach((line,m)=>line.split(';').forEach(e=>{const [d,name]=e.split(':');FIXED[(m+1)+'-'+d]=name}));
+// keep only the important days, listed month by month
+const KEEP=['1 12 14 15 23 26 30','4 14 28','8 15 22','1 7 14 22','1 8 11 31','5 14 21','1 4 11 26','15 29','5 14 15 27','2 8 10 15 24 31','11 14 26','1 4 10 22 23 25 31'].flatMap((s,m)=>s.split(' ').map(d=>(m+1)+'-'+d));
+Object.keys(FIXED).forEach(k=>{if(!KEEP.includes(k))delete FIXED[k]});
+Object.assign(FIXED,{'1-23':'Netaji Subhas Chandra Bose Jayanti','1-26':'Republic Day (India)','1-30':'Martyrs’ Day','6-21':'International Yoga Day','7-1':'National Doctors’ Day','10-2':'Gandhi Jayanti / Lal Bahadur Shastri Jayanti','12-22':'National Mathematics Day','12-23':'Kisan Diwas (Farmers’ Day)','12-25':'Christmas Day'});
+// festivals whose date changes each year (2027)
+const Y2027={'3-10':'Id-ul-Fitr (moon sighting)','3-23':'Holi','3-26':'Good Friday','4-15':'Ram Navami','4-19':'Mahavir Jayanti','5-17':'Bakrid (moon sighting)','5-20':'Buddha Purnima','6-16':'Muharram (moon sighting)','8-15':'Id-e-Milad (moon sighting)','8-17':'Raksha Bandhan','8-25':'Janmashtami','9-4':'Ganesh Chaturthi','10-9':'Dussehra','10-29':'Diwali','11-14':'Guru Nanak Jayanti'};
+const events=d=>{const k=(d.getMonth()+1)+'-'+d.getDate();return [FIXED[k],d.getFullYear()===2027&&Y2027[k]].filter(Boolean).join(', ')};
+function draw(){
+  const y=view.getFullYear(),m=view.getMonth();
+  $('title').textContent=view.toLocaleDateString('en-IN',{month:'long',year:'numeric'});
+  $('grid').innerHTML=['Su','Mo','Tu','We','Th','Fr','Sa'].map(d=>`<b>${d}</b>`).join('')+'<span></span>'.repeat(view.getDay());
+  for(let n=1;n<=new Date(y,m+1,0).getDate();n++){
+    const d=new Date(y,m,n),b=document.createElement('button');
+    b.textContent=n;
+    b.className=[key(d)===key(today)?'today':'',key(d)===key(sel)?'sel':'',notes[key(d)]||events(d)?'note':''].join(' ');
+    b.onclick=()=>{sel=d;draw()};
+    $('grid').appendChild(b);
+  }
+  $('day').textContent='Note for '+sel.toLocaleDateString('en-IN',{day:'numeric',month:'long',year:'numeric'});
+  $('text').value=notes[key(sel)]||'';
+  const list=$('list');list.textContent='';
+  for(let n=1;n<=new Date(y,m+1,0).getDate();n++){
+    const d=new Date(y,m,n),what=[events(d),notes[key(d)]].filter(Boolean).join(', ');
+    if(!what)continue;
+    const p=document.createElement('p');
+    p.textContent=d.toLocaleDateString('en-IN',{day:'numeric',month:'short',weekday:'short'})+': '+what;
+    list.appendChild(p);
+  }
+  if(!list.children.length)list.textContent='No events this month.';
+  $('events').textContent=events(sel)?'Event: '+events(sel):'';
+}
+$('text').oninput=()=>{
+  const v=$('text').value,k=key(sel);
+  if(v)notes[k]=v;else delete notes[k];
+  try{localStorage.setItem('calendarNotes',JSON.stringify(notes))}catch(e){}
+};
+$('text').onblur=()=>setTimeout(draw,200);
+const move=s=>{view=new Date(view.getFullYear(),view.getMonth()+s,1);sel=view;draw()};
+$('prev').onclick=()=>move(-1);$('next').onclick=()=>move(1);
+draw();
+</script>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');</script>
+</body>
+</html>
